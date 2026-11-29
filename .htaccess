@@ -24,6 +24,12 @@
 # SEO: robots, sitemap y feed de Google Merchant Center
 <IfModule mod_rewrite.c>
   RewriteEngine On
+  # Dominio anterior (digital-alquimia.com/cl-es6 u otros): todo lo que no sea alquimia-digital.cl pasa a 301 hacia el dominio actual.
+  # Se exceptúan el webhook de Mercado Pago y el cron, que pueden seguir llamando a la dirección antigua sin redirección.
+  RewriteCond %{HTTP_HOST} !^(www\.)?alquimia-digital\.cl$ [NC]
+  RewriteCond %{HTTP_HOST} \. 
+  RewriteCond %{REQUEST_URI} !(mercadopago-webhook|cron-expirar)\.php$ [NC]
+  RewriteRule ^(.*)$ https://alquimia-digital.cl/$1 [R=301,L]
   # Una sola versión del sitio: sin www y con https (301)
   RewriteCond %{HTTP_HOST} ^www\.alquimia-digital\.cl$ [NC]
   RewriteRule ^ https://alquimia-digital.cl%{REQUEST_URI} [R=301,L]
