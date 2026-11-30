@@ -8,6 +8,13 @@ $pdo = get_pdo();
 
 $f = (string) ($_GET['f'] ?? 'porenviar');
 $q = trim((string) ($_GET['q'] ?? ''));
+require_once __DIR__ . '/../renewals-lib.php';
+$marcas = array_keys(renew_brand_keywords());
+$marca = in_array((string) ($_GET['marca'] ?? ''), $marcas, true) ? (string) $_GET['marca'] : '';
+$prod  = trim((string) ($_GET['prod'] ?? ''));
+$d1 = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($_GET['d1'] ?? '')) ? (string) $_GET['d1'] : '';
+$d2 = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($_GET['d2'] ?? '')) ? (string) $_GET['d2'] : '';
+$xq = ($marca !== '' ? '&marca=' . urlencode($marca) : '') . ($prod !== '' ? '&prod=' . urlencode($prod) : '') . ($d1 !== '' ? '&d1=' . $d1 : '') . ($d2 !== '' ? '&d2=' . $d2 : '');
 require_once __DIR__ . '/../payment-reminder-lib.php';
 pay_reminder_ensure($pdo);
 
@@ -28,7 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (($_POST['bulk'] ?? '') === 'antiguos') { // todos los pagados sin enviar creados antes de hoy, sin email
         $n = $pdo->exec("UPDATE orders SET fulfillment_status='entregado', updated_at=NOW() WHERE financial_status='pagado' AND fulfillment_status<>'entregado' AND created_at < CURDATE()");
         flash_set((int) $n . ' pedido(s) antiguos marcados como enviados (sin email al cliente).');
-        header('Location: index.php?f=' . urlencode($f) . '&q=' . urlencode($q)); exit;
+        header('Location: index.php?f=' . urlencode($f) . '&q=' . urlencode($q) . $xq); exit;
     }
     if (!empty($_POST['single']) && preg_match('/^(entregado|cancelar|recordar):(\d+)$/', (string) $_POST['single'], $m)) {
         $action = $m[1]; $ids = [(int) $m[2]];
@@ -59,7 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $verb = $action === 'entregado' ? 'marcado(s) como enviado(s)' : 'cancelado(s)';
         flash_set($done . ' pedido(s) ' . $verb . ($action === 'entregado' ? ($silent ? ' (sin email al cliente)' : " ($mails email(s) de confirmación enviados)") : '') . ($skipped ? " ($skipped omitido(s): no correspondía cambiar su estado)" : '') . '.', $done === 0);
     }
-    header('Location: index.php?f=' . urlencode($f) . '&q=' . urlencode($q));
+    header('Location: index.php?f=' . urlencode($f) . '&q=' . urlencode($q) . $xq);
     exit;
 }
 
@@ -72,6 +79,16 @@ elseif ($f === 'porverificar') $where[] = "o.financial_status = 'pendiente' AND 
 elseif ($f === 'espera')     $where[] = "o.financial_status = 'pendiente' AND NOT EXISTS (SELECT 1 FROM payment_proofs pp WHERE pp.order_id = o.id) AND o.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)";
 elseif ($f === 'pagados')    $where[] = "o.financial_status = 'pagado'";
 elseif ($f === 'cancelados') $where[] = "o.financial_status IN ('anulado','reembolsado')";
+if ($marca !== '' || $prod !== '') {
+    $or = []; $i = 0;
+    if ($marca !== '') foreach (renew_brand_keywords()[$marca] as $w) { $or[] = "oi2.title LIKE :bk$i"; $args[":bk$i"] = '%' . $w . '%'; $i++; }
+    $cond = [];
+    if ($or) $cond[] = '(' . implode(' OR ', $or) . ')';
+    if ($prod !== '') { $cond[] = 'oi2.title LIKE :prodq'; $args[':prodq'] = '%' . $prod . '%'; }
+    $where[] = 'EXISTS (SELECT 1 FROM order_items oi2 WHERE oi2.order_id = o.id AND ' . implode(' AND ', $cond) . ')';
+}
+if ($d1 !== '') { $where[] = 'o.created_at >= :d1'; $args[':d1'] = $d1 . ' 00:00:00'; }
+if ($d2 !== '') { $where[] = 'o.created_at <= :d2'; $args[':d2'] = $d2 . ' 23:59:59'; }
 if ($q !== '') {
     $where[] = "(o.order_number LIKE :q OR o.email LIKE :q OR o.unique_code LIKE :q OR CONCAT_WS(' ', c.first_name, c.last_name) LIKE :q)";
     $args[':q'] = '%' . $q . '%';
@@ -116,18 +133,34 @@ flash_show();
   </div>
   <form method="get" style="display:flex;gap:8px;flex-wrap:wrap;">
     <input type="hidden" name="f" value="<?= h($f) ?>">
+    <input type="hidden" name="marca" value="<?= h($marca) ?>"><input type="hidden" name="prod" value="<?= h($prod) ?>"><input type="hidden" name="d1" value="<?= h($d1) ?>"><input type="hidden" name="d2" value="<?= h($d2) ?>">
     <input name="q" value="<?= h($q) ?>" placeholder="N° pedido, nombre, correo o código" style="padding:10px 12px;border:1px solid var(--line);border-radius:8px;min-width:240px;">
     <button class="btn-a" type="submit">Buscar</button>
   </form>
 </div>
 
+<?php
+  $ayer1 = date('Y-m-d', strtotime('-1 year -7 days')); $ayer2 = date('Y-m-d', strtotime('-1 year +7 days'));
+  $filtrosOn = ($marca !== '' || $prod !== '' || $d1 !== '' || $d2 !== '');
+?>
+<form method="get" class="box" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;<?= $filtrosOn ? 'border-color:#b8892e;' : '' ?>">
+  <input type="hidden" name="f" value="<?= h($f) ?>"><input type="hidden" name="q" value="<?= h($q) ?>">
+  <label class="tag">Marca<br><select name="marca" style="padding:9px 10px;border:1px solid var(--line);border-radius:8px;"><option value="">Todas</option><?php foreach ($marcas as $b): ?><option <?= $marca === $b ? 'selected' : '' ?>><?= h($b) ?></option><?php endforeach; ?></select></label>
+  <label class="tag">Producto contiene<br><input name="prod" value="<?= h($prod) ?>" placeholder="ej. AutoCAD" style="padding:9px 10px;border:1px solid var(--line);border-radius:8px;"></label>
+  <label class="tag">Comprado desde<br><input type="date" name="d1" value="<?= h($d1) ?>" style="padding:8px 10px;border:1px solid var(--line);border-radius:8px;"></label>
+  <label class="tag">hasta<br><input type="date" name="d2" value="<?= h($d2) ?>" style="padding:8px 10px;border:1px solid var(--line);border-radius:8px;"></label>
+  <button class="btn-a" type="submit">Aplicar filtros</button>
+  <?php if ($filtrosOn): ?><a class="btn-a ghost" href="?f=<?= h($f) ?>&q=<?= h(urlencode($q)) ?>">Quitar filtros</a><?php endif; ?>
+  <span class="tag" style="flex-basis:100%;margin:0;">Atajos: <a href="?f=pagados&marca=<?= h(urlencode($marca)) ?>&d1=<?= $ayer1 ?>&d2=<?= $ayer2 ?>">comprados hace 1 año (±7 días)</a> · <a href="?f=pagados&marca=<?= h(urlencode($marca)) ?>&d1=<?= date('Y-m-d', strtotime('-1 year -1 month')) ?>&d2=<?= date('Y-m-d', strtotime('-1 year')) ?>">hace 1 año, último mes</a> · <a href="renovaciones.php">ver renovaciones y vencimientos →</a></span>
+</form>
+
 <p>
   <?php foreach (['porenviar' => 'Por enviar', 'pagados' => 'Pagados', 'entregados' => 'Enviados', 'porverificar' => 'Por verificar', 'espera' => 'Esperando pago', 'pendientes' => 'Todos los pendientes', 'cancelados' => 'Cancelados', 'todos' => 'Todos'] as $k => $l): ?>
-    <a class="btn-a <?= $f === $k ? '' : 'ghost' ?>" style="margin:0 6px 6px 0;" href="?f=<?= h($k) ?>"><?= h($l) ?></a>
+    <a class="btn-a <?= $f === $k ? '' : 'ghost' ?>" style="margin:0 6px 6px 0;" href="?f=<?= h($k) ?><?= h($xq) ?>"><?= h($l) ?></a>
   <?php endforeach; ?>
 </p>
 
-<form method="post" action="index.php?f=<?= h(urlencode($f)) ?>&q=<?= h(urlencode($q)) ?>" id="lista">
+<form method="post" action="index.php?f=<?= h(urlencode($f)) ?>&q=<?= h(urlencode($q)) ?><?= h($xq) ?>" id="lista">
   <?= csrf_field() ?>
   <div style="display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px;align-items:center;">
     <span class="tag">Con los seleccionados:</span>
@@ -182,7 +215,7 @@ flash_show();
   </table>
 </form>
 <p class="tag" style="margin:12px 0;"><?= number_format($totalRows, 0, ',', '.') ?> pedidos en esta vista · página <?= $pg ?> de <?= $pages ?>
-  <?php $pl = fn($n) => 'index.php?f=' . urlencode($f) . '&q=' . urlencode($q) . '&p=' . $n; ?>
+  <?php $pl = fn($n) => 'index.php?f=' . urlencode($f) . '&q=' . urlencode($q) . $xq . '&p=' . $n; ?>
   <?php if ($pg > 1): ?> · <a href="<?= h($pl($pg - 1)) ?>">← Más recientes</a><?php endif; ?>
   <?php if ($pg < $pages): ?> · <a href="<?= h($pl($pg + 1)) ?>">Anteriores →</a><?php endif; ?></p>
 <script>

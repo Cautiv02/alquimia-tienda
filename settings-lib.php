@@ -14,6 +14,8 @@ function settings_defaults(): array {
         'biz_legal_name'    => 'Alquimia Digital Limitada',
         'biz_rut'           => '',
         'biz_address'       => 'Ahumada 254, Oficina 806, Santiago, Chile',
+        'renew_auto'        => '0',
+        'renew_days_before' => '15',
         'biz_email'         => 'contacto@alquimia-digital.cl',
         'biz_hours'         => 'Atención por WhatsApp y correo, todos los días',
         'banner_enabled'    => '1',

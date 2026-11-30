@@ -42,6 +42,12 @@ function mail_template_defs(): array {
             'subject' => '¡Gracias por tu reseña! Aquí tienes tu {porcentaje}% de descuento',
             'body' => "Hola {nombre},\n\n¡Gracias por dejar tu opinión! Como agradecimiento, aquí tienes tu código de descuento:\n\nCódigo: {codigo_descuento}\n\nDa {porcentaje}% de descuento en tu próxima compra. Ingrésalo en el carrito antes de pagar. Es personal (solo funciona con este correo), de un solo uso y vence el {vence}. No aplica al pagar en USDT.\n\n{tienda}",
         ],
+        'renovacion' => [
+            'label' => 'Aviso de renovación (licencias por tiempo que están por vencer; lo envías tú desde Renovaciones o sale solo si lo activas)',
+            'vars'  => ['nombre', 'pedido', 'producto', 'vence', 'dias', 'estado_vence', 'enlace_tienda', 'correo_contacto', 'whatsapp', 'tienda'],
+            'subject' => 'Tu licencia {producto} {estado_vence} - renuévala con nosotros',
+            'body' => "Hola {nombre},\n\nTe escribimos porque tu licencia {producto} (pedido {pedido}) {estado_vence}.\n\nSi quieres seguir usándola sin interrupciones, puedes renovarla con nosotros: escríbenos por WhatsApp al +{whatsapp} o responde a este correo y te ayudamos. También puedes ver el catálogo en {enlace_tienda}.\n\nSi ya la renovaste o no la necesitas, ignora este mensaje.\n\nSaludos,\n{tienda}",
+        ],
         'cancelado_vencido' => [
             'label' => 'Pedido Binance cancelado automáticamente por falta de pago',
             'vars'  => ['nombre', 'pedido', 'horas', 'correo_contacto', 'whatsapp', 'tienda'],
