@@ -114,7 +114,7 @@ function renew_list(PDO $pdo, array $o = []): array {
 
 /** Nombre para mostrar: título del pedido y, si no lo incluye, la variante («Office 365 — 3 Años»). */
 function renew_item_label(array $r): string {
-    $t = trim(preg_replace('/\s+/', ' ', cat_clean((string) $r['title'])));
+    $t = trim(preg_replace('/\s+/', ' ', display_title((string) $r['title'])));
     $v = trim(preg_replace('/\s+/', ' ', cat_clean((string) ($r['variant_title'] ?? ''))));
     if ($t === '') $t = trim(cat_clean((string) ($r['product_title'] ?? '')));
     if ($v !== '' && mb_stripos($t, $v) === false) $t .= ' — ' . $v;
