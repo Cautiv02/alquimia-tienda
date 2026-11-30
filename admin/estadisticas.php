@@ -7,11 +7,33 @@ require_once __DIR__ . '/../stats-lib.php';
 $pdo = get_pdo();
 stats_ensure_table($pdo);
 
-$ranges = ['hoy' => ['Hoy', 0], 'ayer' => ['Ayer', 1], '7' => ['7 días', 6], '30' => ['30 días', 29]];
-$r = (string) ($_GET['r'] ?? '7'); if (!isset($ranges[$r])) $r = '7';
-$startDay = date('Y-m-d', strtotime('-' . $ranges[$r][1] . ' days'));
+$ranges = ['hoy' => 'Hoy', 'ayer' => 'Ayer', '7' => '7 días', '30' => '30 días', '90' => '90 días', 'mes' => 'Este mes', 'mesant' => 'Mes anterior'];
+$today = date('Y-m-d');
+$isDate = function ($v) { return preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) && strtotime((string) $v) !== false; };
+$r = (string) ($_GET['r'] ?? '7');
+$customFrom = $isDate($_GET['d1'] ?? '') ? (string) $_GET['d1'] : ''; $customTo = $isDate($_GET['d2'] ?? '') ? (string) $_GET['d2'] : '';
+if ($customFrom !== '' && $customTo !== '') {
+    $r = 'custom'; $startDay = min($customFrom, $customTo); $endDay = max($customFrom, $customTo);
+    if ((strtotime($endDay) - strtotime($startDay)) / 86400 > 366) $startDay = date('Y-m-d', strtotime($endDay . ' -366 days'));
+} else {
+    if (!isset($ranges[$r])) $r = '7';
+    $endDay = $today;
+    switch ($r) {
+        case 'hoy':    $startDay = $today; break;
+        case 'ayer':   $startDay = $endDay = date('Y-m-d', strtotime('-1 day')); break;
+        case '30':     $startDay = date('Y-m-d', strtotime('-29 days')); break;
+        case '90':     $startDay = date('Y-m-d', strtotime('-89 days')); break;
+        case 'mes':    $startDay = date('Y-m-01'); break;
+        case 'mesant': $startDay = date('Y-m-01', strtotime('first day of last month')); $endDay = date('Y-m-t', strtotime($startDay)); break;
+        default:       $startDay = date('Y-m-d', strtotime('-6 days'));
+    }
+}
+$cmp = (string) ($_GET['cmp'] ?? 'ant'); if (!in_array($cmp, ['', 'ant', 'anio'], true)) $cmp = 'ant';
+$nDays = (int) round((strtotime($endDay) - strtotime($startDay)) / 86400) + 1;
+if ($cmp === 'ant')       { $pEnd = date('Y-m-d', strtotime($startDay . ' -1 day')); $pStart = date('Y-m-d', strtotime($pEnd . ' -' . ($nDays - 1) . ' days')); }
+elseif ($cmp === 'anio')  { $pStart = date('Y-m-d', strtotime($startDay . ' -1 year')); $pEnd = date('Y-m-d', strtotime($endDay . ' -1 year')); }
 $from = $startDay . ' 00:00:00';
-$to = $r === 'ayer' ? date('Y-m-d') . ' 00:00:00' : date('Y-m-d H:i:s', strtotime('+1 day'));
+$to = date('Y-m-d', strtotime($endDay . ' +1 day')) . ' 00:00:00';
 $args = [':f' => $from, ':t' => $to];
 
 function one(PDO $pdo, string $sql, array $a) { $s = $pdo->prepare($sql); $s->execute($a); return $s->fetchColumn(); }
@@ -20,6 +42,19 @@ $W = "created_at >= :f AND created_at < :t";
 $We = "e.created_at >= :f AND e.created_at < :t";
 $Wo = "o.created_at >= :f AND o.created_at < :t";
 
+function metricas(PDO $pdo, string $f, string $t): array {
+    $a = [':f' => $f, ':t' => $t]; $W = "created_at >= :f AND created_at < :t";
+    $pd = rows($pdo, "SELECT COUNT(*) n, COALESCE(SUM(total_amount),0) s FROM orders WHERE financial_status='pagado' AND $W", $a)[0];
+    return [
+        'visitors' => (int) one($pdo, "SELECT COUNT(DISTINCT vid) FROM site_events WHERE ev='view' AND $W", $a),
+        'views'    => (int) one($pdo, "SELECT COUNT(*) FROM site_events WHERE ev='view' AND $W", $a),
+        'vProduct' => (int) one($pdo, "SELECT COUNT(DISTINCT vid) FROM site_events WHERE ev='view' AND page='producto.php' AND $W", $a),
+        'vCart'    => (int) one($pdo, "SELECT COUNT(DISTINCT vid) FROM site_events WHERE ev='cart_add' AND $W", $a),
+        'orders'   => (int) one($pdo, "SELECT COUNT(*) FROM orders WHERE $W", $a),
+        'paid'     => (int) $pd['n'], 'sales' => (float) $pd['s'],
+    ];
+}
+$prev = $cmp !== '' ? metricas($pdo, $pStart . ' 00:00:00', date('Y-m-d', strtotime($pEnd . ' +1 day')) . ' 00:00:00') : null;
 $visitors  = (int) one($pdo, "SELECT COUNT(DISTINCT vid) FROM site_events WHERE ev='view' AND $W", $args);
 $views     = (int) one($pdo, "SELECT COUNT(*) FROM site_events WHERE ev='view' AND $W", $args);
 $vProduct  = (int) one($pdo, "SELECT COUNT(DISTINCT vid) FROM site_events WHERE ev='view' AND page='producto.php' AND $W", $args);
@@ -43,31 +78,51 @@ $abandoned = rows($pdo, "SELECT o.id, o.order_number, o.email, o.total_amount, o
 function pct($a, $b) { return $b > 0 ? round($a * 100 / $b, 1) . '%' : '—'; }
 function clean_t($t) { return trim(preg_replace('/[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}\x{FEFF}]/u', '', (string) $t)); }
 
+function delta($cur, $prev, bool $money = false): string {
+    global $prev_on; if (!$prev_on) return '';
+    if ($prev == 0) return $cur == 0 ? '<small class="tag">antes: 0</small>' : '<small class="tag">antes: 0 · nuevo</small>';
+    $p = round(($cur - $prev) * 100 / $prev, 1);
+    $c = $p > 0 ? '#2d7a46' : ($p < 0 ? '#a33' : '#777'); $ar = $p > 0 ? '▲' : ($p < 0 ? '▼' : '=');
+    $pv = $money ? money($prev) : number_format((float) $prev, 0, ',', '.');
+    return '<small style="color:' . $c . ';font-weight:600;">' . $ar . ' ' . ($p > 0 ? '+' : '') . str_replace('.', ',', (string) $p) . '%</small> <small class="tag">antes: ' . $pv . '</small>';
+}
+$prev_on = $prev !== null;
+$convPrev = $prev && $prev['visitors'] > 0 ? round($prev['paid'] * 100 / $prev['visitors'], 1) : 0;
 admin_header('Estadísticas');
 ?>
-<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:12px;">
   <h2 style="font-family:var(--serif);margin:0;">Estadísticas de la tienda</h2>
-  <div><?php foreach ($ranges as $k => $v): ?><a class="btn-a <?= $r === (string) $k ? '' : 'ghost' ?>" style="margin-left:6px;" href="?r=<?= h($k) ?>"><?= h($v[0]) ?></a><?php endforeach; ?></div>
+  <div><?php foreach ($ranges as $k => $l): ?><a class="btn-a <?= $r === (string) $k ? '' : 'ghost' ?>" style="margin-left:6px;" href="?r=<?= h($k) ?>&cmp=<?= h($cmp) ?>"><?= h($l) ?></a><?php endforeach; ?></div>
 </div>
+<form method="get" class="box" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
+  <label class="tag">Desde<br><input type="date" name="d1" value="<?= h($startDay) ?>" max="<?= h($today) ?>" style="padding:8px 10px;border:1px solid var(--line);border-radius:8px;"></label>
+  <label class="tag">Hasta<br><input type="date" name="d2" value="<?= h($endDay) ?>" max="<?= h($today) ?>" style="padding:8px 10px;border:1px solid var(--line);border-radius:8px;"></label>
+  <label class="tag">Comparar con<br><select name="cmp" style="padding:9px 10px;border:1px solid var(--line);border-radius:8px;">
+    <option value="ant" <?= $cmp === 'ant' ? 'selected' : '' ?>>Período anterior (mismo largo)</option>
+    <option value="anio" <?= $cmp === 'anio' ? 'selected' : '' ?>>Mismas fechas del año pasado</option>
+    <option value="" <?= $cmp === '' ? 'selected' : '' ?>>No comparar</option></select></label>
+  <button class="btn-a" type="submit">Aplicar</button>
+  <span class="tag" style="flex-basis:100%;margin:0;">Mostrando <b><?= h(date('d/m/Y', strtotime($startDay))) ?> – <?= h(date('d/m/Y', strtotime($endDay))) ?></b> (<?= $nDays ?> día<?= $nDays === 1 ? '' : 's' ?>)<?php if ($prev): ?> · comparado con <b><?= h(date('d/m/Y', strtotime($pStart))) ?> – <?= h(date('d/m/Y', strtotime($pEnd))) ?></b><?php endif; ?></span>
+</form>
 <style>.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px}.kpi{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px}.kpi b{display:block;font-size:1.7rem;font-weight:600}.kpi span{font-size:.78rem;color:var(--ash)}.bar{height:10px;background:var(--gold);border-radius:5px}.two{display:grid;grid-template-columns:1fr 1fr;gap:20px}@media(max-width:800px){.two{grid-template-columns:1fr}}</style>
 
 <div class="kpis">
-  <div class="kpi"><b><?= $visitors ?></b><span>personas distintas en la tienda</span></div>
-  <div class="kpi"><b><?= $views ?></b><span>páginas vistas</span></div>
-  <div class="kpi"><b><?= (int) $ordersPaid['n'] ?></b><span>pedidos pagados</span></div>
-  <div class="kpi"><b><?= h(money($ordersPaid['s'])) ?></b><span>ventas pagadas</span></div>
-  <div class="kpi"><b><?= pct((int) $ordersPaid['n'], $visitors) ?></b><span>visitas que terminaron comprando</span></div>
+  <div class="kpi"><b><?= $visitors ?></b><span>personas distintas en la tienda</span><br><?= delta($visitors, $prev['visitors'] ?? 0) ?></div>
+  <div class="kpi"><b><?= $views ?></b><span>páginas vistas</span><br><?= delta($views, $prev['views'] ?? 0) ?></div>
+  <div class="kpi"><b><?= (int) $ordersPaid['n'] ?></b><span>pedidos pagados</span><br><?= delta((int) $ordersPaid['n'], $prev['paid'] ?? 0) ?></div>
+  <div class="kpi"><b><?= h(money($ordersPaid['s'])) ?></b><span>ventas pagadas</span><br><?= delta((float) $ordersPaid['s'], $prev['sales'] ?? 0, true) ?></div>
+  <div class="kpi"><b><?= pct((int) $ordersPaid['n'], $visitors) ?></b><span>visitas que terminaron comprando</span><?php if ($prev): ?><br><small class="tag">antes: <?= $convPrev ?>%</small><?php endif; ?></div>
 </div>
 
 <div class="box">
   <strong>Del interés al pago</strong>
   <table class="t" style="margin-top:12px;">
-    <tr><th>Etapa</th><th>Personas / pedidos</th><th>Del paso anterior</th></tr>
-    <tr><td>Entraron a la tienda</td><td><?= $visitors ?></td><td>—</td></tr>
-    <tr><td>Vieron un producto</td><td><?= $vProduct ?></td><td><?= pct($vProduct, $visitors) ?></td></tr>
-    <tr><td>Agregaron al carrito</td><td><?= $vCart ?></td><td><?= pct($vCart, $vProduct) ?></td></tr>
-    <tr><td>Llegaron al pago (pedido creado)</td><td><?= $ordersAll ?></td><td>—</td></tr>
-    <tr><td>Pagaron</td><td><?= (int) $ordersPaid['n'] ?></td><td><?= pct((int) $ordersPaid['n'], $ordersAll) ?></td></tr>
+    <tr><th>Etapa</th><th>Personas / pedidos</th><th>Del paso anterior</th><?php if ($prev): ?><th>Período comparado</th><?php endif; ?></tr>
+    <tr><td>Entraron a la tienda</td><td><?= $visitors ?></td><td>—</td><?php if ($prev): ?><td><?= (int) $prev['visitors'] ?></td><?php endif; ?></tr>
+    <tr><td>Vieron un producto</td><td><?= $vProduct ?></td><td><?= pct($vProduct, $visitors) ?></td><?php if ($prev): ?><td><?= (int) $prev['vProduct'] ?></td><?php endif; ?></tr>
+    <tr><td>Agregaron al carrito</td><td><?= $vCart ?></td><td><?= pct($vCart, $vProduct) ?></td><?php if ($prev): ?><td><?= (int) $prev['vCart'] ?></td><?php endif; ?></tr>
+    <tr><td>Llegaron al pago (pedido creado)</td><td><?= $ordersAll ?></td><td>—</td><?php if ($prev): ?><td><?= (int) $prev['orders'] ?></td><?php endif; ?></tr>
+    <tr><td>Pagaron</td><td><?= (int) $ordersPaid['n'] ?></td><td><?= pct((int) $ordersPaid['n'], $ordersAll) ?></td><?php if ($prev): ?><td><?= (int) $prev['paid'] ?></td><?php endif; ?></tr>
   </table>
   <p class="tag" style="margin:10px 0 0;">Los pedidos incluyen compras directas y desde el carrito, y también tus pruebas. "Comprar ahora" no pasa por el carrito, por eso el carrito puede ser menor que los pedidos.</p>
 </div>
@@ -76,7 +131,7 @@ admin_header('Estadísticas');
   <strong>Visitas por día</strong>
   <table class="t" style="margin-top:12px;">
     <tr><th style="width:110px;">Día</th><th>Personas</th><th style="width:90px;">Páginas</th></tr>
-    <?php for ($d = strtotime($startDay); $d <= strtotime($r === 'ayer' ? $startDay : date('Y-m-d')); $d += 86400): $k = date('Y-m-d', $d); $x = $byDay[$k] ?? ['v' => 0, 'pv' => 0]; ?>
+    <?php for ($d = strtotime($startDay); $d <= strtotime($endDay); $d += 86400): $k = date('Y-m-d', $d); $x = $byDay[$k] ?? ['v' => 0, 'pv' => 0]; ?>
       <tr><td><?= h(date('d/m', $d)) ?></td><td><div style="display:flex;align-items:center;gap:8px;"><div class="bar" style="width:<?= (int) round(($x['v'] / $maxV) * 80) ?>%;min-width:2px;"></div><?= (int) $x['v'] ?></div></td><td><?= (int) $x['pv'] ?></td></tr>
     <?php endfor; ?>
   </table>
