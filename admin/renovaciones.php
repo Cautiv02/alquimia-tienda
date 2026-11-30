@@ -46,7 +46,7 @@ if (!empty($_GET['csv'])) {
     header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="renovaciones-' . date('Y-m-d') . '.csv"');
     $out = fopen('php://output', 'w'); fwrite($out, "\xEF\xBB\xBF");
     fputcsv($out, ['Vence', 'Días', 'Cliente', 'Correo', 'Teléfono', 'Producto', 'Pedido', 'Fecha de compra', 'Avisos enviados']);
-    foreach ($rows as $r) fputcsv($out, [$r['expires_on'], $r['days_left'], trim(($r['first_name'] ?? '') . ' ' . ($r['last_name'] ?? '')), $r['email'], $r['phone'], cat_clean($r['title']), $r['order_number'], substr($r['created_at'], 0, 10), $r['n_notices']]);
+    foreach ($rows as $r) fputcsv($out, [$r['expires_on'], $r['days_left'], trim(($r['first_name'] ?? '') . ' ' . ($r['last_name'] ?? '')), $r['email'], $r['phone'], ($r['label'] ?? cat_clean($r['title'])), $r['order_number'], substr($r['created_at'], 0, 10), $r['n_notices']]);
     exit;
 }
 
@@ -121,7 +121,7 @@ $total = count($rows);
         <td><input type="checkbox" class="sel" name="ids[]" value="<?= (int) $r['item_id'] ?>"></td>
         <td><b style="color:<?= $col ?>;"><?= h(date('d/m/Y', strtotime($r['expires_on']))) ?></b><br><span class="tag"><?= $d < 0 ? 'venció hace ' . abs($d) . ' d' : ($d === 0 ? 'hoy' : 'en ' . $d . ' d') ?></span></td>
         <td><b><?= h($cn !== '' ? $cn : '(sin nombre)') ?></b><br><span class="tag"><?= h($r['email']) ?></span></td>
-        <td class="tag"><?= h(mb_substr(cat_clean((string) $r['title']), 0, 90)) ?></td>
+        <td class="tag"><?= h(mb_substr((string) ($r['label'] ?? $r['title']), 0, 100)) ?></td>
         <td class="tag"><a href="pedido.php?id=<?= (int) $r['order_id'] ?>"><?= h($r['order_number']) ?></a><br><?= h(date('d/m/Y', strtotime($r['created_at']))) ?></td>
         <td class="tag"><?= (int) $r['n_notices'] > 0 ? 'Avisado ' . (int) $r['n_notices'] . '× · ' . h(date('d/m/Y', strtotime($r['last_notice']))) : '—' ?></td>
         <td style="white-space:nowrap;">

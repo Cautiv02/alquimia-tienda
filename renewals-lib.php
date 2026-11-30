@@ -61,14 +61,16 @@ function renew_list(PDO $pdo, array $o = []): array {
     if (!empty($o['order_id'])) { $where[] = 'o.id = :oid'; $args[':oid'] = (int) $o['order_id']; }
     else $where[] = "o.created_at >= DATE_SUB(CURDATE(), INTERVAL 11 YEAR)";
     $kw = !empty($o['marca']) ? (renew_brand_keywords()[$o['marca']] ?? []) : [];
-    if ($kw) { $or = []; foreach ($kw as $i => $w) { $or[] = "oi.title LIKE :b$i"; $args[":b$i"] = '%' . $w . '%'; } $where[] = '(' . implode(' OR ', $or) . ')'; }
+    $full = "CONCAT_WS(' ', oi.title, pv.title, p.title)";
+    if ($kw) { $or = []; foreach ($kw as $i => $w) { $or[] = "$full LIKE :b$i"; $args[":b$i"] = '%' . $w . '%'; } $where[] = '(' . implode(' OR ', $or) . ')'; }
     $q = trim((string) ($o['q'] ?? ''));
-    if ($q !== '') { $where[] = "(oi.title LIKE :q OR o.email LIKE :q OR o.order_number LIKE :q OR CONCAT_WS(' ', c.first_name, c.last_name) LIKE :q)"; $args[':q'] = '%' . $q . '%'; }
-    $where[] = "(oi.title LIKE '%año%' OR oi.title LIKE '%ano%' OR oi.title LIKE '%mes%' OR oi.title LIKE '%anual%' OR oi.title LIKE '%día%' OR oi.title LIKE '%dia%')";
-    $sql = "SELECT oi.id AS item_id, oi.title, o.id AS order_id, o.order_number, o.email, o.phone, o.created_at, c.first_name, c.last_name,
+    if ($q !== '') { $where[] = "($full LIKE :q OR o.email LIKE :q OR o.order_number LIKE :q OR CONCAT_WS(' ', c.first_name, c.last_name) LIKE :q)"; $args[':q'] = '%' . $q . '%'; }
+    $where[] = "($full LIKE '%año%' OR $full LIKE '%ano%' OR $full LIKE '%mes%' OR $full LIKE '%anual%' OR $full LIKE '%día%' OR $full LIKE '%dia%')";
+    $sql = "SELECT oi.id AS item_id, oi.title, pv.title AS variant_title, p.title AS product_title, o.id AS order_id, o.order_number, o.email, o.phone, o.created_at, c.first_name, c.last_name,
                    (SELECT MAX(rn.sent_at) FROM renewal_notices rn WHERE rn.order_item_id = oi.id) AS last_notice,
                    (SELECT COUNT(*) FROM renewal_notices rn WHERE rn.order_item_id = oi.id) AS n_notices
-            FROM order_items oi JOIN orders o ON o.id = oi.order_id LEFT JOIN customers c ON c.id = o.customer_id
+            FROM order_items oi JOIN orders o ON o.id = oi.order_id
+            LEFT JOIN product_variants pv ON pv.id = oi.variant_id LEFT JOIN products p ON p.id = oi.product_id LEFT JOIN customers c ON c.id = o.customer_id
             WHERE " . implode(' AND ', $where) . " ORDER BY o.created_at ASC, oi.id ASC LIMIT 5000";
     $st = $pdo->prepare($sql); $st->execute($args);
     $today = new DateTimeImmutable('today');
@@ -76,8 +78,14 @@ function renew_list(PDO $pdo, array $o = []): array {
     $estado = (string) ($o['estado'] ?? '');
     $out = [];
     foreach ($st->fetchAll() as $r) {
-        $days = renew_duration_days((string) $r['title']);
+        // La duración manda en la variante («1 Año», «3 Años»); si no la trae, se mira el título del pedido y luego el del producto
+        $days = renew_duration_days((string) ($r['variant_title'] ?? ''));
+        if ($days === null && !preg_match('/permanente|vitalicia|lifetime|de por vida/iu', (string) ($r['variant_title'] ?? ''))) {
+            $days = renew_duration_days((string) $r['title']);
+            if ($days === null) $days = renew_duration_days((string) ($r['product_title'] ?? ''));
+        }
         if ($days === null) continue;
+        $r['label'] = renew_item_label($r);
         $exp = (new DateTimeImmutable(substr((string) $r['created_at'], 0, 10)))->modify('+' . $days . ' days');
         $e = $exp->format('Y-m-d');
         if ($from && $e < $from) continue;
@@ -95,9 +103,18 @@ function renew_list(PDO $pdo, array $o = []): array {
     return $out;
 }
 
+/** Nombre para mostrar: título del pedido y, si no lo incluye, la variante («Office 365 — 3 Años»). */
+function renew_item_label(array $r): string {
+    $t = trim(preg_replace('/\s+/', ' ', cat_clean((string) $r['title'])));
+    $v = trim(preg_replace('/\s+/', ' ', cat_clean((string) ($r['variant_title'] ?? ''))));
+    if ($t === '') $t = trim(cat_clean((string) ($r['product_title'] ?? '')));
+    if ($v !== '' && mb_stripos($t, $v) === false) $t .= ' — ' . $v;
+    return $t;
+}
+
 function renew_vars(PDO $pdo, array $row): array {
     $v = mail_order_vars($pdo, (int) $row['order_id']);
-    $v['producto'] = trim(preg_replace('/\s+/', ' ', cat_clean((string) $row['title'])));
+    $v['producto'] = (string) ($row['label'] ?? $row['title']);
     $v['vence'] = date('d/m/Y', strtotime($row['expires_on']));
     $d = (int) $row['days_left'];
     $v['dias'] = $d >= 0 ? (string) $d : '0';

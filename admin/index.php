@@ -81,11 +81,11 @@ elseif ($f === 'pagados')    $where[] = "o.financial_status = 'pagado'";
 elseif ($f === 'cancelados') $where[] = "o.financial_status IN ('anulado','reembolsado')";
 if ($marca !== '' || $prod !== '') {
     $or = []; $i = 0;
-    if ($marca !== '') foreach (renew_brand_keywords()[$marca] as $w) { $or[] = "oi2.title LIKE :bk$i"; $args[":bk$i"] = '%' . $w . '%'; $i++; }
+    if ($marca !== '') foreach (renew_brand_keywords()[$marca] as $w) { $or[] = "CONCAT_WS(' ', oi2.title, pv2.title, p2.title) LIKE :bk$i"; $args[":bk$i"] = '%' . $w . '%'; $i++; }
     $cond = [];
     if ($or) $cond[] = '(' . implode(' OR ', $or) . ')';
-    if ($prod !== '') { $cond[] = 'oi2.title LIKE :prodq'; $args[':prodq'] = '%' . $prod . '%'; }
-    $where[] = 'EXISTS (SELECT 1 FROM order_items oi2 WHERE oi2.order_id = o.id AND ' . implode(' AND ', $cond) . ')';
+    if ($prod !== '') { $cond[] = "CONCAT_WS(' ', oi2.title, pv2.title, p2.title) LIKE :prodq"; $args[':prodq'] = '%' . $prod . '%'; }
+    $where[] = 'EXISTS (SELECT 1 FROM order_items oi2 LEFT JOIN product_variants pv2 ON pv2.id = oi2.variant_id LEFT JOIN products p2 ON p2.id = oi2.product_id WHERE oi2.order_id = o.id AND ' . implode(' AND ', $cond) . ')';
 }
 if ($d1 !== '') { $where[] = 'o.created_at >= :d1'; $args[':d1'] = $d1 . ' 00:00:00'; }
 if ($d2 !== '') { $where[] = 'o.created_at <= :d2'; $args[':d2'] = $d2 . ' 23:59:59'; }
