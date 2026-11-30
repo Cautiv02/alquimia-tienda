@@ -15,9 +15,14 @@ $F = [
     'q'        => trim((string) ($_GET['q'] ?? '')),
     'exp_from' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($_GET['exp_from'] ?? '')) ? (string) $_GET['exp_from'] : '',
     'exp_to'   => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($_GET['exp_to'] ?? '')) ? (string) $_GET['exp_to'] : '',
+    'orden'    => in_array((string) ($_GET['orden'] ?? ''), ['compra_desc', 'compra_asc', 'vence_asc', 'vence_desc'], true) ? (string) $_GET['orden'] : 'compra_desc',
     'estado'   => in_array((string) ($_GET['estado'] ?? ''), ['sin_aviso', 'avisado', 'vencido', 'vigente'], true) ? (string) $_GET['estado'] : '',
 ];
 $back = 'renovaciones.php?' . http_build_query(array_filter($F, function ($v) { return $v !== ''; }));
+$sortLink = function (string $a, string $b) use ($F) { // alterna entre dos órdenes al pulsar el encabezado
+    $n = $F; $n['orden'] = ($F['orden'] === $a) ? $b : $a;
+    return 'renovaciones.php?' . http_build_query(array_filter($n, function ($v) { return $v !== ''; }));
+};
 
 // Atajos de fecha
 if (!empty($_GET['rango'])) {
@@ -94,6 +99,8 @@ $total = count($rows);
     <label class="tag">Producto, cliente o correo<br><input name="q" value="<?= h($F['q']) ?>" style="<?= $in ?>min-width:200px;"></label>
     <label class="tag">Vence desde<br><input type="date" name="exp_from" value="<?= h($F['exp_from']) ?>" style="<?= $in ?>"></label>
     <label class="tag">Vence hasta<br><input type="date" name="exp_to" value="<?= h($F['exp_to']) ?>" style="<?= $in ?>"></label>
+    <label class="tag">Ordenar por<br><select name="orden" style="<?= $in ?>">
+      <?php foreach (['compra_desc' => 'Compra: más reciente primero', 'compra_asc' => 'Compra: más antigua primero', 'vence_asc' => 'Vence: más próximo primero', 'vence_desc' => 'Vence: más lejano primero'] as $k => $l): ?><option value="<?= h($k) ?>" <?= $F['orden'] === $k ? 'selected' : '' ?>><?= h($l) ?></option><?php endforeach; ?></select></label>
     <label class="tag">Aviso<br><select name="estado" style="<?= $in ?>">
       <?php foreach (['' => 'Todos', 'sin_aviso' => 'Sin avisar', 'avisado' => 'Ya avisados', 'vigente' => 'Vigentes', 'vencido' => 'Vencidas'] as $k => $l): ?><option value="<?= h($k) ?>" <?= $F['estado'] === $k ? 'selected' : '' ?>><?= h($l) ?></option><?php endforeach; ?></select></label>
     <button class="btn-a" type="submit">Filtrar</button>
@@ -112,7 +119,7 @@ $total = count($rows);
     <button class="btn-a ghost" type="submit" name="act" value="marcar" onclick="return alguno() && confirm('¿Marcarlas como avisadas SIN enviar nada? (por ejemplo, si ya los contactaste)')">Marcar como avisadas</button>
   </div>
   <table class="t">
-    <tr><th style="width:34px;"><input type="checkbox" id="todos"></th><th>Vence</th><th>Cliente</th><th>Producto</th><th>Compra</th><th>Aviso</th><th>Acciones</th></tr>
+    <tr><th style="width:34px;"><input type="checkbox" id="todos"></th><th><a href="<?= h($sortLink('vence_asc', 'vence_desc')) ?>" style="color:inherit;">Vence <?= $F['orden'] === 'vence_asc' ? '▲' : ($F['orden'] === 'vence_desc' ? '▼' : '↕') ?></a></th><th>Cliente</th><th>Producto</th><th><a href="<?= h($sortLink('compra_desc', 'compra_asc')) ?>" style="color:inherit;">Compra <?= $F['orden'] === 'compra_desc' ? '▼' : ($F['orden'] === 'compra_asc' ? '▲' : '↕') ?></a></th><th>Aviso</th><th>Acciones</th></tr>
     <?php foreach ($rows as $r):
       $cn = trim(($r['first_name'] ?? '') . ' ' . ($r['last_name'] ?? ''));
       $d = (int) $r['days_left'];

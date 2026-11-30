@@ -99,7 +99,16 @@ function renew_list(PDO $pdo, array $o = []): array {
         if ($estado === 'vigente' && $left < 0) continue;
         $out[] = $r;
     }
-    usort($out, function ($a, $b) { return strcmp($a['expires_on'], $b['expires_on']) ?: ($a['item_id'] <=> $b['item_id']); });
+    $ord = (string) ($o['orden'] ?? 'compra_desc');
+    usort($out, function ($a, $b) use ($ord) {
+        switch ($ord) {
+            case 'vence_asc':   $c = strcmp($a['expires_on'], $b['expires_on']); break;
+            case 'vence_desc':  $c = strcmp($b['expires_on'], $a['expires_on']); break;
+            case 'compra_asc':  $c = strcmp((string) $a['created_at'], (string) $b['created_at']); break;
+            default:            $c = strcmp((string) $b['created_at'], (string) $a['created_at']); break; // compra_desc
+        }
+        return $c ?: ($b['item_id'] <=> $a['item_id']);
+    });
     return $out;
 }
 
