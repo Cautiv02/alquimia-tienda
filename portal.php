@@ -296,6 +296,20 @@ $fulfillLabels = [
         </div>
       </div>
 
+      <?php if ($order['financial_status'] === 'pendiente' && in_array((string) $order['payment_method'], ['transferencia', 'binance'], true)):
+        $proofN = 0;
+        try { $pq = $pdo->prepare("SELECT COUNT(*) FROM payment_proofs WHERE order_id = :o"); $pq->execute([':o' => $order['id']]); $proofN = (int) $pq->fetchColumn(); } catch (Throwable $e) { /* sin tabla: nadie ha enviado comprobante */ } ?>
+        <div style="background:#f6f2e6;border-radius:10px;padding:14px 16px;margin:14px 0;">
+          <?php if ($proofN > 0): ?>
+            <b>Recibimos tu comprobante.</b> Estamos verificando tu pago y te avisaremos por correo apenas lo confirmemos.
+            <p style="margin:10px 0 0;"><a href="confirmar-pago.php?codigo=<?= urlencode((string) $order['unique_code']) ?>">Enviar otro comprobante</a></p>
+          <?php else: ?>
+            <b>¿Ya pagaste?</b> Sube tu comprobante (captura o PDF) para que confirmemos tu pago más rápido.
+            <p style="margin:10px 0 0;"><a class="btn-gold" href="confirmar-pago.php?codigo=<?= urlencode((string) $order['unique_code']) ?>">Subir mi comprobante de pago</a></p>
+          <?php endif; ?>
+        </div>
+      <?php endif; ?>
+
       <?php foreach ($items as $item): ?>
         <div class="item-row">
           <p class="item-title"><?= htmlspecialchars($item['title']) ?></p>
