@@ -75,6 +75,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pr->execute([':id' => $id]); $mpPay = $pr->fetchColumn();
         $err = false; $msg = '';
         $restock = function () use ($pdo, $id) {
+            if (empty($_POST['restock'])) return; // solo si lo marcas tú en el formulario
             try {
                 $it = $pdo->prepare("SELECT variant_id, quantity FROM order_items WHERE order_id = :id"); $it->execute([':id' => $id]);
                 $up = $pdo->prepare("UPDATE product_variants SET stock_manual = stock_manual + :q WHERE id = :v AND stock_manual IS NOT NULL");
@@ -243,7 +244,8 @@ flash_show();
       <p class="tag" style="margin:0 0 8px;">Este pedido aún no está pagado, no hay dinero que devolver.</p>
       <input type="hidden" name="refund" value="none">
     <?php endif; ?>
-    <label class="tag" style="display:block;margin-top:10px;"><input type="checkbox" name="avisar" value="1" checked> Avisar al cliente por correo</label>
+    <label class="tag" style="display:block;margin-top:10px;"><input type="checkbox" name="restock" value="1" <?= $isPaid ? '' : 'checked' ?>> Devolver las unidades al stock de las opciones con stock manual <?= $isPaid ? '(déjalo sin marcar si esa opción sigue agotada)' : '(el pedido no se pagó: liberar lo reservado)' ?></label>
+    <label class="tag" style="display:block;margin-top:6px;"><input type="checkbox" name="avisar" value="1" checked> Avisar al cliente por correo</label>
     <button class="btn-a ghost" type="submit" style="margin-top:8px;" onclick="return confirm('¿Cancelar el pedido <?= h($o['order_number']) ?>? Si elegiste reembolsar ahora, el dinero se devuelve al cliente de inmediato y no se puede deshacer.')">✕ Cancelar pedido</button>
     <?php if ($o['fulfillment_status'] === 'entregado'): ?><p class="tag" style="margin:8px 0 0;">Ojo: este pedido ya figura como entregado.</p><?php endif; ?>
   </form>
