@@ -70,6 +70,7 @@ flash_show();
     <button class="btn-a" type="submit">Buscar</button>
   </form>
   <div>
+    <a class="btn-a" style="margin-right:10px;" href="#nuevo">+ Nuevo producto</a>
     <?php foreach (['activo' => 'Activos', 'otros' => 'Borradores / archivados', 'todos' => 'Todos'] as $k => $l): ?>
       <a class="btn-a <?= $f === $k ? '' : 'ghost' ?>" style="margin-left:6px;" href="?f=<?= h($k) ?>&q=<?= h(urlencode($q)) ?>"><?= h($l) ?></a>
     <?php endforeach; ?>
@@ -91,7 +92,7 @@ flash_show();
   <?php endforeach; if (!$rows): ?><tr><td colspan="7" class="tag">No hay productos en esta vista.</td></tr><?php endif; ?>
 </table>
 
-<div class="box" style="margin-top:22px;">
+<div class="box" id="nuevo" style="margin-top:22px;">
   <strong>Nuevo producto</strong>
   <form method="post" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;"><?= csrf_field() ?><input type="hidden" name="action" value="crear">
     <input name="title" placeholder="Nombre (ej. Duolingo Super 12 meses)" required style="padding:9px 10px;border:1px solid var(--line);border-radius:8px;min-width:300px;">
