@@ -198,7 +198,9 @@ function site_header(string $title, string $description = ''): void {
   .quick-facts li:last-child { border-bottom: 0; } .quick-facts span { color: var(--ash); } .quick-facts b { text-align: right; font-weight: 600; }
   .pt-title { font-family: var(--sans); font-weight: 700; font-size: 1.4rem; line-height: 1.25; letter-spacing: -.01em; margin: 0 0 6px; }
   .opt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
-  .opt-grid.many { max-height: 236px; overflow-y: auto; padding: 2px 4px 2px 2px; }
+  /* Con muchas opciones se muestran todas, sin cuadro con scroll (en móvil quedaban ocultas) */
+  .opt-grid.many { max-height: none; overflow: visible; }
+  @media (max-width: 520px) { .opt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .opt { display: flex; flex-direction: column; justify-content: center; gap: 1px; min-height: 52px; border: 1.5px solid var(--line); border-radius: 10px; padding: 7px 10px; cursor: pointer; background: #fff; position: relative; }
   .field .opt { display: flex; margin: 0; font-size: inherit; font-weight: 400; } /* .field label lo hacía bloque: nombre y precio quedaban en una sola línea */
   .opt input { position: absolute; opacity: 0; pointer-events: none; }
