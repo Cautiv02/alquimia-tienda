@@ -89,12 +89,13 @@ site_header('Carrito', 'Tu carrito de compra');
   @media (max-width: 600px) {
     .page { padding-top: 22px; }
     .cart-grid .panel { padding: 16px; border-radius: 14px; }
-    .cart-line { grid-template-columns: 64px minmax(0,1fr) 44px; grid-template-areas: "th info rm" "th qty sub"; gap:10px 12px; padding:14px 0; align-items:center; }
-    .cart-thumb { grid-area: th; width:64px; height:64px; align-self:start; }
+    .cart-line { grid-template-columns: 48px minmax(0,1fr) auto; grid-template-areas: "th info rm" "th qty sub"; gap:10px 12px; padding:14px 0; align-items:center; }
+    .cart-thumb { grid-area: th; width:48px; height:48px; border-radius:8px; align-self:start; }
     .cart-info { grid-area: info; }
     .cart-line .trash { grid-area: rm; align-self:start; }
     .cart-line .stepper { grid-area: qty; justify-self:start; }
-    .cart-line .cart-sub { grid-area: sub; align-self:center; }
+    .cart-line .cart-sub { grid-area: sub; align-self:center; justify-self:end; white-space:nowrap; }
+    .cart-info a { font-size:.95rem; }
     .cart-grid .field input, .cart-grid .field select { font-size:16px; padding:13px 14px; } /* 16px evita el zoom automático en iPhone */
     .cart-grid .btn-block { padding:16px 20px; }
     .pay-choice label { display:block; padding:12px 0; line-height:1.35; }
