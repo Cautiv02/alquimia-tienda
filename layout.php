@@ -78,6 +78,7 @@ function site_mobile_menu(): void { ?>
 
 function site_mobile_panel(): void { ?>
 <nav class="mobile-panel" id="mobile-panel" hidden>
+  <a href="./">🏠 Inicio</a>
   <a href="catalogo.php?cat=windows">Windows</a>
   <a href="catalogo.php?cat=office">Office</a>
   <a href="catalogo.php?cat=antivirus">Antivirus</a>
@@ -243,6 +244,7 @@ function site_header(string $title, string $description = ''): void {
   <div class="wrap nav-row">
     <div class="logo"><a href="./"><img src="images/logo.jpg" width="147" height="80" alt="<?= h(SITE_NAME) ?>"></a></div>
     <nav class="links">
+      <a href="./">Inicio</a>
       <a href="catalogo.php?cat=windows">Windows</a>
       <a href="catalogo.php?cat=office">Office</a>
       <a href="catalogo.php?cat=antivirus">Antivirus</a>

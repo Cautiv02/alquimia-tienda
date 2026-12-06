@@ -45,6 +45,7 @@ track_event('view');
   <div class="wrap nav-row">
     <div class="logo"><img src="images/logo.jpg" width="147" height="80" alt="Alquimia Digital"></div>
     <nav class="links">
+      <a href="./">Inicio</a>
       <a href="catalogo.php?cat=windows">Windows</a>
       <a href="catalogo.php?cat=office">Office</a>
       <a href="catalogo.php?cat=antivirus">Antivirus</a>
