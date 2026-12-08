@@ -10,6 +10,8 @@ require_once __DIR__ . '/soldout-lib.php';
 
 $pdo = get_pdo();
 $id = (int) ($_GET['id'] ?? 0);
+// Sin id ni handle (producto.php a secas): no hay nada que mostrar -> catálogo
+if (!$id && empty($_GET['handle'])) { header('Location: ' . SITE_URL . '/catalogo.php', true, 301); exit; }
 // Enlaces antiguos de Shopify (/products/<handle>) -> ficha actual con redirección permanente
 if (!$id && !empty($_GET['handle'])) {
     $hs = $pdo->prepare("SELECT id FROM products WHERE handle = :h AND status = 'activo' LIMIT 1");
