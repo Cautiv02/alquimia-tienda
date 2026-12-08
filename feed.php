@@ -37,6 +37,15 @@ function feed_description(string $html, string $title): string {
     $intro = $title . '. Producto digital: recibes la clave de activación por correo electrónico, sin envío físico. Revisa la compatibilidad en la ficha del producto antes de comprar.';
     return mb_substr($intro . ($body !== '' ? ' ' . $body . '.' : ''), 0, 4900);
 }
+// URL de imagen válida para Google: codifica espacios, tildes y otros caracteres no permitidos (sin doble codificar lo ya codificado)
+function feed_image_url(string $u, string $base): string {
+    $u = trim(html_entity_decode($u, ENT_QUOTES, 'UTF-8'));
+    if ($u === '') return '';
+    if (strpos($u, '//') === 0) $u = 'https:' . $u;
+    elseif (!preg_match('#^https?://#i', $u)) $u = $base . '/' . ltrim($u, '/');
+    $u = preg_replace('/\s+/u', '%20', $u);
+    return preg_replace_callback('/[^A-Za-z0-9\-._~:\/?#\[\]@!$&\'()*+,;=%]/u', function ($m) { return rawurlencode($m[0]); }, $u);
+}
 $sold = soldout_ids();
 $vstock = variant_stock_map();
 $prods = $pdo->query("SELECT id, title, handle, description_html, vendor, product_type, image_url FROM products WHERE status = 'activo' ORDER BY id")->fetchAll();
@@ -54,8 +63,7 @@ foreach ($prods as $p) {
     $price = (int) round((float) $pick['price']);
     if ($price <= 0) continue;
     $desc = feed_description((string) $p['description_html'], feed_title((string) $p['title']) ?: (string) $p['title']);
-    $img = (string) $p['image_url'];
-    if ($img !== '' && !preg_match('#^https?://#i', $img)) $img = $base . '/' . ltrim($img, '/');
+    $img = feed_image_url((string) $p['image_url'], $base);
     echo '<item>';
     echo '<g:id>' . (int) $p['id'] . '</g:id>';
     echo '<g:title>' . $x(mb_substr(feed_title((string) $p['title']) ?: (string) $p['title'], 0, 150)) . '</g:title>';
