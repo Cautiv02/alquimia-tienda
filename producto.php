@@ -7,6 +7,7 @@ require_once __DIR__ . '/delivery-engine.php';
 require_once __DIR__ . '/layout.php';
 require_once __DIR__ . '/catalog-lib.php';
 require_once __DIR__ . '/soldout-lib.php';
+require_once __DIR__ . '/cart-lib.php';
 
 $pdo = get_pdo();
 $id = (int) ($_GET['id'] ?? 0);
@@ -111,6 +112,7 @@ site_header($shownTitle, $_metaDesc);
               $off = ($v['compare_at_price'] && $v['compare_at_price'] > $v['price']) ? (int) round((1 - $v['price'] / $v['compare_at_price']) * 100) : 0; ?>
               <label class="opt">
                 <input type="radio" name="variant_id" value="<?= (int) $v['id'] ?>" <?= $i === $firstOk ? 'checked' : '' ?> <?= (isset($vstock[(int) $v['id']]) && $vstock[(int) $v['id']] <= 0) ? 'disabled' : '' ?> required
+                  data-acc="<?= variant_needs_account((string) $v['title']) ? '1' : '0' ?>"
                   data-price="<?= (int) round((float) $v['price']) ?>"
                   data-old="<?= $v['compare_at_price'] ? (int) round((float) $v['compare_at_price']) : 0 ?>">
                 <span class="opt-name"><?= h($label) ?><?php if ($off > 0): ?> <em>-<?= $off ?>%</em><?php endif; ?></span>
@@ -120,6 +122,11 @@ site_header($shownTitle, $_metaDesc);
           </div>
         </div>
 
+        <div class="field" id="acc-box" hidden>
+          <label for="acc-email">Correo donde quieres recibir la invitación</label>
+          <input id="acc-email" type="email" name="account_email" maxlength="120" inputmode="email" autocomplete="email" placeholder="tucorreo@gmail.com" style="font-size:16px;">
+          <p style="font-size:.82rem;color:var(--ash);margin:6px 0 0;">Escribe el correo de tu cuenta de Google: ahí te enviaremos la invitación para unirte a la suscripción. Revísalo bien antes de comprar.</p>
+        </div>
         <div class="buy-row">
           <div class="buy-price"><span class="price-big" id="price"></span><span class="price-old" id="old"></span></div>
           <label class="buy-qty" for="qty">Cantidad <input id="qty" type="number" name="quantity" value="1" min="1" max="10"></label>
@@ -146,6 +153,8 @@ site_header($shownTitle, $_metaDesc);
             price.textContent = fmt(p);
             old.textContent = od > p ? fmt(od) : '';
             total.textContent = fmt(p * q);
+            var need = o.dataset.acc === '1', box = document.getElementById('acc-box'), ai = document.getElementById('acc-email');
+            if (box) { box.hidden = !need; ai.required = need; }
           }
           document.querySelectorAll('input[name=variant_id]').forEach(function (r) { r.addEventListener('change', upd); }); qty.addEventListener('input', upd); upd();
         })();

@@ -85,6 +85,7 @@ $pdo = get_pdo();
 
 // Datos de los productos SIEMPRE desde la base (nunca del navegador)
 $lines = []; $totalAmount = 0;
+$accEmails = cart_acc_get();
 foreach ($wanted as $vid => $qty) {
     $stmt = $pdo->prepare("
         SELECT pv.id, pv.title AS variant_title, pv.price, p.id AS product_id, p.title AS product_title, p.product_type
@@ -103,6 +104,12 @@ foreach ($wanted as $vid => $qty) {
     $itemTitle = $variant['product_title'];
     if (trim((string) $variant['variant_title']) !== '' && $variant['variant_title'] !== 'Default Title') {
         $itemTitle .= ' — ' . $variant['variant_title'];
+    }
+    // Opciones "Cuenta Propia": exigimos el correo al que enviaremos la invitación y lo dejamos en el título del pedido
+    if (variant_needs_account((string) $variant['variant_title'])) {
+        $ae = $accEmails[(int) $variant['id']] ?? strtolower(trim((string) ($_POST['account_email'] ?? '')));
+        if (!filter_var($ae, FILTER_VALIDATE_EMAIL)) checkout_error('Escribe el correo de tu cuenta para «' . $variant['product_title'] . '»: ahí te enviaremos la invitación a la suscripción.', 422);
+        $itemTitle .= ' — Invitar a: ' . $ae;
     }
     // Con entrega automática sí exigimos stock cargado; en modo manual no (envías tú)
     if (AUTO_DELIVERY) {

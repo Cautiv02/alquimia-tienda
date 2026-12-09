@@ -27,3 +27,27 @@ function cart_save(array $cart): void {
     else setcookie(CART_COOKIE, '', ['expires' => time() - 3600, 'path' => '/']);
 }
 function cart_count(): int { return array_sum(cart_get()); }
+
+/** ¿Esta opción requiere el correo de la cuenta del cliente? (p. ej. "Cuenta Propia (Google AI)") */
+function variant_needs_account(?string $variantTitle): bool {
+    return (bool) preg_match('/cuenta\s+propia|tu\s+(propia\s+)?cuenta|own\s+account/iu', (string) $variantTitle);
+}
+const CART_ACC_COOKIE = 'alq_cart_acc';
+/** Correos de cuenta por opción: {variant_id: correo}. Solo sirven para invitar a la suscripción. */
+function cart_acc_get(): array {
+    $raw = $_COOKIE[CART_ACC_COOKIE] ?? '';
+    $data = is_string($raw) && $raw !== '' ? json_decode($raw, true) : [];
+    $out = [];
+    if (is_array($data)) foreach ($data as $vid => $e) {
+        $e = strtolower(trim((string) $e));
+        if ((int) $vid > 0 && filter_var($e, FILTER_VALIDATE_EMAIL) && strlen($e) <= 120) $out[(int) $vid] = $e;
+    }
+    return $out;
+}
+function cart_acc_save(array $acc): void {
+    $json = $acc ? json_encode($acc) : '';
+    $_COOKIE[CART_ACC_COOKIE] = $json;
+    if (headers_sent()) return;
+    if ($acc) setcookie(CART_ACC_COOKIE, $json, ['expires' => time() + 86400 * 30, 'path' => '/', 'samesite' => 'Lax', 'secure' => !empty($_SERVER['HTTPS'])]);
+    else setcookie(CART_ACC_COOKIE, '', ['expires' => time() - 3600, 'path' => '/']);
+}

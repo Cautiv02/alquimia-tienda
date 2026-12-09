@@ -22,6 +22,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (isset($vsm[$vid]) && $vsm[$vid] <= 0) { header('Location: producto.php?id=' . $pidAdd); exit; }
             if ($pidAdd && is_soldout($pidAdd)) { header('Location: ' . ($pidAdd ? 'producto.php?id=' . $pidAdd : 'catalogo.php')); exit; }
             $cart[$vid] = min(CART_MAX_QTY, ($cart[$vid] ?? 0) + $qty);
+            $ae = strtolower(trim((string) ($_POST['account_email'] ?? '')));
+            if ($ae !== '' && filter_var($ae, FILTER_VALIDATE_EMAIL) && strlen($ae) <= 120) { $accs = cart_acc_get(); $accs[$vid] = $ae; cart_acc_save($accs); }
             try { track_event('cart_add', $pidAdd ?: null); } catch (Throwable $e) {}
         }
     } elseif ($action === 'set') {
@@ -29,8 +31,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $vid = (int) $vid; $qty = (int) $qty;
             if ($qty <= 0) unset($cart[$vid]); elseif (isset($cart[$vid])) $cart[$vid] = min(CART_MAX_QTY, $qty);
         }
+        $accs = cart_acc_get();
+        foreach ((array) ($_POST['acc'] ?? []) as $vid => $e) {
+            $e = strtolower(trim((string) $e)); $vid = (int) $vid;
+            if ($e === '') unset($accs[$vid]); elseif (filter_var($e, FILTER_VALIDATE_EMAIL) && strlen($e) <= 120) $accs[$vid] = $e;
+        }
+        cart_acc_save($accs);
     } elseif ($action === 'remove') {
         unset($cart[(int) ($_POST['variant_id'] ?? 0)]);
+        $accs = cart_acc_get(); unset($accs[(int) ($_POST['variant_id'] ?? 0)]); cart_acc_save($accs);
     } elseif ($action === 'clear') {
         $cart = [];
     }
@@ -51,9 +60,11 @@ foreach ($cart as $vid => $qty) {
     if (!$r || (int) round((float) $r['price']) <= 0) continue; // producto retirado: se omite
     $unit = (int) round((float) $r['price']);
     $title = $r['pt'] . ((trim((string) $r['vt']) !== '' && $r['vt'] !== 'Default Title') ? ' — ' . $r['vt'] : '');
-    $lines[] = ['vid' => $vid, 'qty' => $qty, 'unit' => $unit, 'title' => $title, 'pid' => $r['pid'], 'img' => $r['image_url'], 'sold' => is_soldout((int) $r['pid']) || (isset(variant_stock_map()[(int) $vid]) && variant_stock_map()[(int) $vid] < (int) $qty)];
+    $lines[] = ['vid' => $vid, 'qty' => $qty, 'unit' => $unit, 'title' => $title, 'pid' => $r['pid'], 'img' => $r['image_url'], 'needacc' => variant_needs_account((string) $r['vt']), 'sold' => is_soldout((int) $r['pid']) || (isset(variant_stock_map()[(int) $vid]) && variant_stock_map()[(int) $vid] < (int) $qty)];
     $total += $unit * $qty; $clean[$vid] = $qty;
 }
+$accs = cart_acc_get(); $missingAcc = false;
+foreach ($lines as $l) if (!empty($l['needacc']) && empty($accs[(int) $l['vid']])) $missingAcc = true;
 $soldLines = []; foreach ($lines as $l) if (!empty($l['sold'])) $soldLines[] = $l['title'];
 if ($clean !== $cart) cart_save($clean); // quita productos que ya no existen
 
@@ -64,7 +75,13 @@ site_header('Carrito', 'Tu carrito de compra');
   .cart-grid { display:grid; grid-template-columns: minmax(0,1.4fr) minmax(0,.8fr); gap: 28px; align-items:start; }
   .cart-grid > * { min-width:0; }
   .cart-line { display:grid; grid-template-columns: 72px minmax(0,1fr) auto 100px 44px; gap:14px; align-items:center; padding:16px 0; border-bottom:1px solid var(--line); }
-  .cart-line:last-of-type { border-bottom:0; }
+  .cart-item { border-bottom:1px solid var(--line); }
+  .cart-item:last-of-type { border-bottom:0; }
+  .cart-item .cart-line { border-bottom:0; }
+  .cart-acc { padding:0 0 16px; }
+  .cart-acc label { display:block; font-size:.85rem; font-weight:600; margin-bottom:6px; }
+  .cart-acc input { width:100%; padding:12px 14px; font-size:16px; border:1px solid var(--line); border-radius:10px; font-family:var(--sans); box-sizing:border-box; }
+  .cart-acc.need input { border-color:#d9a441; background:#fff9ec; }
   .cart-thumb { width:72px; height:72px; border-radius:10px; background:var(--surface-tint); overflow:hidden; }
   .cart-thumb img { width:100%; height:100%; object-fit:cover; display:block; }
   .cart-info { min-width:0; }
@@ -110,6 +127,7 @@ site_header('Carrito', 'Tu carrito de compra');
     <div class="panel">
       <form method="post" id="cartform"><input type="hidden" name="action" value="set">
         <?php foreach ($lines as $l): ?>
+        <div class="cart-item">
         <div class="cart-line">
           <div class="cart-thumb"><?php if ($l['img']): ?><img src="<?= h($l['img']) ?>" alt=""><?php endif; ?></div>
           <div class="cart-info">
@@ -122,6 +140,13 @@ site_header('Carrito', 'Tu carrito de compra');
           </div>
           <div class="cart-sub"><?= money($l['unit'] * $l['qty']) ?></div>
           <button class="trash" type="submit" form="rm<?= (int) $l['vid'] ?>" aria-label="Quitar del carrito" title="Quitar del carrito"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2M6 6l1 14a2 2 0 002 2h6a2 2 0 002-2l1-14M10 11v6M14 11v6"/></svg></button>
+        </div>
+        <?php if (!empty($l['needacc'])): $ev = $accs[(int) $l['vid']] ?? ''; ?>
+        <div class="cart-acc<?= $ev === '' ? ' need' : '' ?>">
+          <label for="acc<?= (int) $l['vid'] ?>">Correo para recibir la invitación a la suscripción</label>
+          <input id="acc<?= (int) $l['vid'] ?>" type="email" name="acc[<?= (int) $l['vid'] ?>]" value="<?= h($ev) ?>" maxlength="120" inputmode="email" placeholder="tucorreo@gmail.com" onchange="this.form.submit()">
+        </div>
+        <?php endif; ?>
         </div>
         <?php endforeach; ?>
       </form>
@@ -194,6 +219,8 @@ site_header('Carrito', 'Tu carrito de compra');
         <?php endif; ?>
         <?php if ($soldLines): ?><p class="added-note" style="background:#fdeaea;color:#8a1f1f;">Hay productos agotados en tu carrito (<?= h(implode(', ', $soldLines)) ?>). Quítalos para continuar.</p>
         <button class="btn-block" type="button" disabled style="opacity:.55;cursor:not-allowed;">No disponible</button>
+        <?php elseif ($missingAcc): ?><p class="added-note" style="background:#fff4dc;color:#7a5200;">Falta el correo para recibir la invitación a tu suscripción. Escríbelo en el producto de arriba para continuar.</p>
+        <button class="btn-block" type="button" disabled style="opacity:.55;cursor:not-allowed;">Completa el correo de tu cuenta</button>
         <?php else: ?>
         <button class="btn-block" type="submit"><?= (transfer_enabled() || binance_enabled()) ? 'Continuar' : 'Pagar con Mercado Pago' ?> · <?= money($total) ?></button>
         <p style="font-size:.78rem;color:var(--ash);margin:12px 0 0;text-align:center;">Pago seguro con Mercado Pago. Recibirás tus claves por correo.</p>
