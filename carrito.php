@@ -143,7 +143,7 @@ site_header('Carrito', 'Tu carrito de compra');
         </div>
         <?php if (!empty($l['needacc'])): $ev = $accs[(int) $l['vid']] ?? ''; ?>
         <div class="cart-acc<?= $ev === '' ? ' need' : '' ?>">
-          <label for="acc<?= (int) $l['vid'] ?>">Correo para recibir la invitación a la suscripción</label>
+          <label for="acc<?= (int) $l['vid'] ?>">Correo para recibir la invitación a la suscripción <span style="font-weight:400;color:var(--ash);">(puede ser distinto al de la compra)</span></label>
           <input id="acc<?= (int) $l['vid'] ?>" type="email" name="acc[<?= (int) $l['vid'] ?>]" value="<?= h($ev) ?>" maxlength="120" inputmode="email" placeholder="tucorreo@gmail.com" onchange="this.form.submit()">
         </div>
         <?php endif; ?>

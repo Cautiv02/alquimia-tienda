@@ -125,7 +125,7 @@ site_header($shownTitle, $_metaDesc);
         <div class="field" id="acc-box" hidden>
           <label for="acc-email">Correo donde quieres recibir la invitación</label>
           <input id="acc-email" type="email" name="account_email" maxlength="120" inputmode="email" autocomplete="email" placeholder="tucorreo@gmail.com" style="font-size:16px;">
-          <p style="font-size:.82rem;color:var(--ash);margin:6px 0 0;">Escribe el correo de tu cuenta de Google: ahí te enviaremos la invitación para unirte a la suscripción. Revísalo bien antes de comprar.</p>
+          <p style="font-size:.82rem;color:var(--ash);margin:6px 0 0;">Escribe el correo de tu cuenta de Google: ahí te enviaremos la invitación para unirte a la suscripción. No es necesario que sea el mismo correo que usarás en la compra. Revísalo bien antes de comprar.</p>
         </div>
         <div class="buy-row">
           <div class="buy-price"><span class="price-big" id="price"></span><span class="price-old" id="old"></span></div>
