@@ -37,6 +37,11 @@ function settings_defaults(): array {
         'review_reward_percent' => '10',
         'review_reward_days'    => '60',
         'review_remind_since'   => '',
+        'paypal_enabled'    => '0',
+        'paypal_client_id'  => '',
+        'paypal_secret'     => '',
+        'paypal_rate'       => '',
+        'paypal_mode'       => 'live',
         'binance_enabled'   => '0',
         'binance_details'   => '',
         'binance_rate'      => '',
@@ -70,6 +75,14 @@ function setting(string $k): string { $a = settings_all(); return (string) ($a[$
 function transfer_enabled(): bool {
     return setting('transfer_enabled') === '1' && trim(setting('transfer_details')) !== '';
 }
+
+/** PayPal Checkout: activado, con credenciales y con tasa CLP por 1 USD (PayPal no admite pesos chilenos). */
+function paypal_enabled(): bool {
+    return setting('paypal_enabled') === '1' && trim(setting('paypal_client_id')) !== '' && trim(setting('paypal_secret')) !== '' && paypal_rate() > 0;
+}
+function paypal_rate(): float { return (float) str_replace(',', '.', preg_replace('/[^0-9,.]/', '', setting('paypal_rate'))); }
+/** Monto en USD (2 decimales) para un total en CLP. */
+function paypal_usd($clp): string { $r = paypal_rate(); return $r > 0 ? number_format(max(1, round((float) $clp / $r, 2)), 2, '.', '') : '0.00'; }
 
 /** Binance Pay manual: activado, con datos y con tasa CLP por 1 USDT. */
 function binance_enabled(): bool {

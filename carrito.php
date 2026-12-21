@@ -195,9 +195,10 @@ site_header('Carrito', 'Tu carrito de compra');
         })();
         </script>
         <?php endif; ?>
-        <?php if (transfer_enabled() || binance_enabled()): ?>
+        <?php if (transfer_enabled() || binance_enabled() || paypal_enabled()): ?>
         <div class="pay-choice" role="radiogroup" aria-label="Medio de pago">
           <label><input type="radio" name="payment_method" value="mercadopago" checked> Mercado Pago (tarjeta, débito, saldo)</label>
+          <?php if (paypal_enabled()): ?><label><input type="radio" name="payment_method" value="paypal"> PayPal <span class="tag">≈ US$ <?= h(paypal_usd($total)) ?> · se paga en dólares</span></label><?php endif; ?>
           <?php if (transfer_enabled()): ?><label><input type="radio" name="payment_method" value="transferencia"> Transferencia bancaria</label><?php endif; ?>
           <?php if (binance_enabled()): ?><label><input type="radio" name="payment_method" value="binance"> Binance Pay (USDT) <span class="tag">≈ <?= h(binance_usdt($total)) ?> USDT · sin cupones de descuento</span></label><?php endif; ?>
         </div>
@@ -222,7 +223,7 @@ site_header('Carrito', 'Tu carrito de compra');
         <?php elseif ($missingAcc): ?><p class="added-note" style="background:#fff4dc;color:#7a5200;">Falta el correo para recibir la invitación a tu suscripción. Escríbelo en el producto de arriba para continuar.</p>
         <button class="btn-block" type="button" disabled style="opacity:.55;cursor:not-allowed;">Completa el correo de tu cuenta</button>
         <?php else: ?>
-        <button class="btn-block" type="submit"><?= (transfer_enabled() || binance_enabled()) ? 'Continuar' : 'Pagar con Mercado Pago' ?> · <?= money($total) ?></button>
+        <button class="btn-block" type="submit"><?= (transfer_enabled() || binance_enabled() || paypal_enabled()) ? 'Continuar' : 'Pagar con Mercado Pago' ?> · <?= money($total) ?></button>
         <p style="font-size:.78rem;color:var(--ash);margin:12px 0 0;text-align:center;">Pago seguro con Mercado Pago. Recibirás tus claves por correo.</p>
         <?php endif; ?>
       </form>

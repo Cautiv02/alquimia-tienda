@@ -53,6 +53,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'review_reward_enabled' => !empty($_POST['review_reward_enabled']) ? '1' : '0',
         'review_reward_percent' => (string) max(1, min(90, (int) ($_POST['review_reward_percent'] ?? 10))),
         'review_reward_days'    => (string) max(1, min(365, (int) ($_POST['review_reward_days'] ?? 60))),
+        'paypal_enabled'    => !empty($_POST['paypal_enabled']) ? '1' : '0',
+        'paypal_client_id'  => trim(mb_substr((string) ($_POST['paypal_client_id'] ?? ''), 0, 120)),
+        'paypal_rate'       => trim(mb_substr((string) ($_POST['paypal_rate'] ?? ''), 0, 20)),
+        'paypal_mode'       => (($_POST['paypal_mode'] ?? '') === 'sandbox') ? 'sandbox' : 'live',
+        'paypal_secret'     => trim((string) ($_POST['paypal_secret'] ?? '')) !== '' ? trim(mb_substr((string) $_POST['paypal_secret'], 0, 200)) : (string) setting('paypal_secret'),
         'binance_enabled'   => !empty($_POST['binance_enabled']) ? '1' : '0',
         'binance_details'   => trim(mb_substr((string) ($_POST['binance_details'] ?? ''), 0, 800)),
         'binance_rate'      => trim(mb_substr((string) ($_POST['binance_rate'] ?? ''), 0, 20)),
@@ -157,6 +162,22 @@ flash_show();
     <label style="display:block;margin-bottom:12px;"><input type="checkbox" name="review_reward_enabled" value="1" <?= $s['review_reward_enabled'] === '1' ? 'checked' : '' ?>> Ofrecer descuento por reseña</label>
     <label class="tag">Porcentaje de descuento <input name="review_reward_percent" value="<?= h($s['review_reward_percent']) ?>" inputmode="numeric" style="<?= $in ?>width:80px;"> %</label>
     <label class="tag" style="margin-left:14px;">Vigencia del código <input name="review_reward_days" value="<?= h($s['review_reward_days']) ?>" inputmode="numeric" style="<?= $in ?>width:80px;"> días</label>
+  </div>
+
+  <div class="box">
+    <strong>Pago con PayPal (automático, en dólares)</strong>
+    <p class="tag" style="margin:6px 0 12px;">El cliente paga en la página de PayPal y el pedido se marca pagado solo. PayPal no admite pesos chilenos, así que se cobra en <b>USD</b> con la tasa que indiques abajo. Las claves las creas en developer.paypal.com → Apps &amp; Credentials (cuenta Business), en modo <b>Live</b>.</p>
+    <label style="display:block;margin-bottom:12px;"><input type="checkbox" name="paypal_enabled" value="1" <?= $s['paypal_enabled'] === '1' ? 'checked' : '' ?>> Ofrecer pago con PayPal</label>
+    <label class="tag" style="display:block;">Client ID<br><input name="paypal_client_id" value="<?= h($s['paypal_client_id']) ?>" autocomplete="off" style="<?= $in ?>font-family:var(--mono);"></label>
+    <label class="tag" style="display:block;margin-top:12px;">Secret <?= trim((string) $s['paypal_secret']) !== '' ? '(ya guardado: déjalo vacío para conservarlo)' : '' ?><br><input type="password" name="paypal_secret" value="" autocomplete="new-password" style="<?= $in ?>font-family:var(--mono);"></label>
+    <label class="tag" style="display:block;margin-top:12px;">Tasa: cuántos pesos chilenos (CLP) vale 1 USD (incluye un margen para la comisión de PayPal y el cambio)<br>
+      <input name="paypal_rate" value="<?= h($s['paypal_rate']) ?>" inputmode="decimal" placeholder="ej. 980" style="<?= $in ?>max-width:160px;"></label>
+    <label class="tag" style="display:block;margin-top:12px;">Modo<br><select name="paypal_mode" style="padding:9px 10px;border:1px solid var(--line);border-radius:8px;">
+      <option value="live" <?= $s['paypal_mode'] !== 'sandbox' ? 'selected' : '' ?>>Live (cobros reales)</option>
+      <option value="sandbox" <?= $s['paypal_mode'] === 'sandbox' ? 'selected' : '' ?>>Sandbox (pruebas, sin dinero real)</option></select></label>
+    <?php if ($s['paypal_enabled'] === '1' && !paypal_enabled()): ?>
+      <p class="flash err" style="margin:12px 0 0;">PayPal está activado pero faltan el Client ID, el Secret o la tasa: no se mostrará hasta que los completes.</p>
+    <?php endif; ?>
   </div>
 
   <div class="box">

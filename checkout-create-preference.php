@@ -13,6 +13,7 @@ require_once __DIR__ . '/layout.php';
 require_once __DIR__ . '/cart-lib.php';
 require_once __DIR__ . '/coupon-lib.php';
 require_once __DIR__ . '/soldout-lib.php';
+require_once __DIR__ . '/paypal-lib.php';
 
 function get_product_prefix(?string $productType): string {
     $map = ['windows' => 'WIN', 'office' => 'OFC', 'adobe' => 'ADB', 'autodesk' => 'ADSK', 'antivirus' => 'AV'];
@@ -65,7 +66,7 @@ if (!empty($_POST['website'])) { http_response_code(204); exit; } // campo tramp
 
 $fromCart  = !empty($_POST['cart']);
 $pmIn = (string) ($_POST['payment_method'] ?? '');
-$payMethod = ($pmIn === 'transferencia' && transfer_enabled()) ? 'transferencia' : (($pmIn === 'binance' && binance_enabled()) ? 'binance' : 'mercadopago');
+$payMethod = ($pmIn === 'transferencia' && transfer_enabled()) ? 'transferencia' : (($pmIn === 'binance' && binance_enabled()) ? 'binance' : (($pmIn === 'paypal' && paypal_enabled()) ? 'paypal' : 'mercadopago'));
 $email     = strtolower(trim((string) ($_POST['email'] ?? '')));
 $name      = trim(mb_substr((string) ($_POST['name'] ?? ''), 0, 120));
 $phone     = trim(mb_substr((string) ($_POST['phone'] ?? ''), 0, 40));
@@ -152,7 +153,7 @@ if (!$customerId) {
 // Pedido en estado pendiente (el número lleva el id correlativo: PREFIJO-DD/MM-id)
 $orderId = 0; $orderNumber = ''; $uniqueCode = '';
 $useSeq = ensure_order_seq($pdo);
-if ($payMethod === 'binance') orders_ensure_payment_method($pdo);
+if ($payMethod === 'binance' || $payMethod === 'paypal') orders_ensure_payment_method($pdo);
 $pdo->beginTransaction();
 try {
     for ($try = 0; $try < 5 && !$orderId; $try++) {
@@ -201,6 +202,19 @@ if ($payMethod === 'transferencia' || $payMethod === 'binance') {
     try { notify_transfer_order($pdo, $orderId, $payMethod); } catch (Throwable $e) { error_log('[checkout] transferencia: ' . $e->getMessage()); }
     if ($fromCart) cart_save([]);
     header('Location: ' . SITE_URL . '/pedido-resultado.php?codigo=' . urlencode($uniqueCode) . '&estado=' . ($payMethod === 'binance' ? 'binance' : 'transferencia'));
+    exit;
+}
+
+// Pago con PayPal (en USD): se crea la orden y el cliente va a pagar a PayPal
+if ($payMethod === 'paypal') {
+    $pp = pp_create_order($pdo, $orderId, $orderNumber, $uniqueCode, paypal_usd($totalAmount));
+    if (!$pp) {
+        $pdo->prepare("UPDATE orders SET financial_status = 'anulado', updated_at = NOW() WHERE id = :id AND financial_status = 'pendiente'")->execute([':id' => $orderId]);
+        safe_notify($pdo, 'alerta', "PayPal no pudo crear el pago del pedido {$orderNumber}. Revisa las credenciales y el modo en Ajustes → PayPal.", 'order', $orderId);
+        checkout_error('No pudimos iniciar el pago con PayPal. Inténtalo de nuevo en unos minutos, elige otro medio de pago o escríbenos por WhatsApp.', 502);
+    }
+    if ($fromCart) cart_save([]);
+    header('Location: ' . $pp[1]);
     exit;
 }
 
