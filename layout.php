@@ -301,6 +301,7 @@ function site_footer(): void { ?>
     </div>
   </div>
 </footer>
+<script>try{if(!sessionStorage.getItem('alq_p')){sessionStorage.setItem('alq_p','1');var _x=new XMLHttpRequest();_x.open('POST','stats-ping.php');_x.send();}}catch(e){}</script>
 </body>
 </html>
 <?php }

@@ -38,29 +38,33 @@ $args = [':f' => $from, ':t' => $to];
 
 function one(PDO $pdo, string $sql, array $a) { $s = $pdo->prepare($sql); $s->execute($a); return $s->fetchColumn(); }
 function rows(PDO $pdo, string $sql, array $a) { $s = $pdo->prepare($sql); $s->execute($a); return $s->fetchAll(); }
-$W = "created_at >= :f AND created_at < :t";
-$We = "e.created_at >= :f AND e.created_at < :t";
+// "Solo visitas verificadas": solo cuenta visitantes cuyo navegador ejecutó JavaScript (los robots simples no lo hacen)
+$real = !empty($_GET['real']);
+$PING = "(SELECT DISTINCT vid FROM site_events WHERE ev='ping')";
+$WD = "created_at >= :f AND created_at < :t"; // solo fechas (pedidos no tienen visitante)
+$W = "created_at >= :f AND created_at < :t" . ($real ? " AND vid IN $PING" : '');
+$We = "e.created_at >= :f AND e.created_at < :t" . ($real ? " AND e.vid IN $PING" : '');
 $Wo = "o.created_at >= :f AND o.created_at < :t";
 
-function metricas(PDO $pdo, string $f, string $t): array {
-    $a = [':f' => $f, ':t' => $t]; $W = "created_at >= :f AND created_at < :t";
-    $pd = rows($pdo, "SELECT COUNT(*) n, COALESCE(SUM(total_amount),0) s FROM orders WHERE financial_status='pagado' AND $W", $a)[0];
+function metricas(PDO $pdo, string $f, string $t, bool $real = false): array {
+    $a = [':f' => $f, ':t' => $t]; $WD = "created_at >= :f AND created_at < :t"; $W = "created_at >= :f AND created_at < :t" . ($real ? " AND vid IN (SELECT DISTINCT vid FROM site_events WHERE ev='ping')" : '');
+    $pd = rows($pdo, "SELECT COUNT(*) n, COALESCE(SUM(total_amount),0) s FROM orders WHERE financial_status='pagado' AND $WD", $a)[0];
     return [
         'visitors' => (int) one($pdo, "SELECT COUNT(DISTINCT vid) FROM site_events WHERE ev='view' AND $W", $a),
         'views'    => (int) one($pdo, "SELECT COUNT(*) FROM site_events WHERE ev='view' AND $W", $a),
         'vProduct' => (int) one($pdo, "SELECT COUNT(DISTINCT vid) FROM site_events WHERE ev='view' AND page='producto.php' AND $W", $a),
         'vCart'    => (int) one($pdo, "SELECT COUNT(DISTINCT vid) FROM site_events WHERE ev='cart_add' AND $W", $a),
-        'orders'   => (int) one($pdo, "SELECT COUNT(*) FROM orders WHERE $W", $a),
+        'orders'   => (int) one($pdo, "SELECT COUNT(*) FROM orders WHERE $WD", $a),
         'paid'     => (int) $pd['n'], 'sales' => (float) $pd['s'],
     ];
 }
-$prev = $cmp !== '' ? metricas($pdo, $pStart . ' 00:00:00', date('Y-m-d', strtotime($pEnd . ' +1 day')) . ' 00:00:00') : null;
+$prev = $cmp !== '' ? metricas($pdo, $pStart . ' 00:00:00', date('Y-m-d', strtotime($pEnd . ' +1 day')) . ' 00:00:00', $real) : null;
 $visitors  = (int) one($pdo, "SELECT COUNT(DISTINCT vid) FROM site_events WHERE ev='view' AND $W", $args);
 $views     = (int) one($pdo, "SELECT COUNT(*) FROM site_events WHERE ev='view' AND $W", $args);
 $vProduct  = (int) one($pdo, "SELECT COUNT(DISTINCT vid) FROM site_events WHERE ev='view' AND page='producto.php' AND $W", $args);
 $vCart     = (int) one($pdo, "SELECT COUNT(DISTINCT vid) FROM site_events WHERE ev='cart_add' AND $W", $args);
-$ordersAll = (int) one($pdo, "SELECT COUNT(*) FROM orders WHERE $W", $args);
-$ordersPaid = rows($pdo, "SELECT COUNT(*) n, COALESCE(SUM(total_amount),0) s FROM orders WHERE financial_status='pagado' AND $W", $args)[0];
+$ordersAll = (int) one($pdo, "SELECT COUNT(*) FROM orders WHERE $WD", $args);
+$ordersPaid = rows($pdo, "SELECT COUNT(*) n, COALESCE(SUM(total_amount),0) s FROM orders WHERE financial_status='pagado' AND $WD", $args)[0];
 
 $perDay = rows($pdo, "SELECT DATE(created_at) d, COUNT(DISTINCT vid) v, COUNT(*) pv FROM site_events WHERE ev='view' AND $W GROUP BY DATE(created_at) ORDER BY d", $args);
 $byDay = []; foreach ($perDay as $x) $byDay[$x['d']] = $x;
@@ -92,7 +96,7 @@ admin_header('Estadísticas');
 ?>
 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:12px;">
   <h2 style="font-family:var(--serif);margin:0;">Estadísticas de la tienda</h2>
-  <div><?php foreach ($ranges as $k => $l): ?><a class="btn-a <?= $r === (string) $k ? '' : 'ghost' ?>" style="margin-left:6px;" href="?r=<?= h($k) ?>&cmp=<?= h($cmp) ?>"><?= h($l) ?></a><?php endforeach; ?></div>
+  <div><?php foreach ($ranges as $k => $l): ?><a class="btn-a <?= $r === (string) $k ? '' : 'ghost' ?>" style="margin-left:6px;" href="?r=<?= h($k) ?>&cmp=<?= h($cmp) ?><?= $real ? '&real=1' : '' ?>"><?= h($l) ?></a><?php endforeach; ?></div>
 </div>
 <form method="get" class="box" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
   <label class="tag">Desde<br><input type="date" name="d1" value="<?= h($startDay) ?>" max="<?= h($today) ?>" style="padding:8px 10px;border:1px solid var(--line);border-radius:8px;"></label>
@@ -101,6 +105,7 @@ admin_header('Estadísticas');
     <option value="ant" <?= $cmp === 'ant' ? 'selected' : '' ?>>Período anterior (mismo largo)</option>
     <option value="anio" <?= $cmp === 'anio' ? 'selected' : '' ?>>Mismas fechas del año pasado</option>
     <option value="" <?= $cmp === '' ? 'selected' : '' ?>>No comparar</option></select></label>
+  <label class="tag" style="display:flex;gap:6px;align-items:center;padding-bottom:10px;"><input type="checkbox" name="real" value="1" <?= $real ? 'checked' : '' ?>> Solo visitas verificadas (sin robots)</label>
   <button class="btn-a" type="submit">Aplicar</button>
   <span class="tag" style="flex-basis:100%;margin:0;">Mostrando <b><?= h(date('d/m/Y', strtotime($startDay))) ?> – <?= h(date('d/m/Y', strtotime($endDay))) ?></b> (<?= $nDays ?> día<?= $nDays === 1 ? '' : 's' ?>)<?php if ($prev): ?> · comparado con <b><?= h(date('d/m/Y', strtotime($pStart))) ?> – <?= h(date('d/m/Y', strtotime($pEnd))) ?></b><?php endif; ?></span>
 </form>
