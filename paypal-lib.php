@@ -7,7 +7,7 @@ require_once __DIR__ . '/mp-lib.php';
 
 function pp_base(): string { return setting('paypal_mode') === 'sandbox' ? 'https://api-m.sandbox.paypal.com' : 'https://api-m.paypal.com'; }
 
-function pp_request(string $method, string $path, ?array $body = null, ?string $token = null, array $extra = []): array {
+function pp_request(string $method, string $path, $body = null, ?string $token = null, array $extra = []): array {
     $ch = curl_init(pp_base() . $path);
     $headers = array_merge(['Content-Type: application/json', 'Accept: application/json'], $extra);
     if ($token) $headers[] = 'Authorization: Bearer ' . $token;
