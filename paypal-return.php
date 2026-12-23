@@ -12,6 +12,7 @@ $res = '';
 if ($estado === 'ok' && $code !== '' && $tokenId !== '') {
     try { $res = process_paypal_return($pdo, $code, $tokenId); } catch (Throwable $e) { error_log('[paypal-return] ' . $e->getMessage()); $res = 'error'; }
 }
+error_log('[paypal-return] codigo=' . $code . ' estado=' . $estado . ' orden=' . $tokenId . ' -> ' . ($res !== '' ? $res : 'sin_captura'));
 $ok = in_array($res, ['processed', 'already_processed'], true);
 $to = SITE_URL . '/pedido-resultado.php?codigo=' . urlencode($code) . '&estado=' . ($ok ? 'ok' : ($estado === 'ok' ? 'pendiente' : 'fallido'));
 header('Location: ' . $to);
