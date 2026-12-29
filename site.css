@@ -634,12 +634,7 @@
 /* Tipografía: Inter en todo el sitio; los títulos algo más compactos y firmes */
 h1, h2, h3 { letter-spacing: -0.015em; }
 
-/* Escritorio: la imagen se acerca y sigue al cursor dentro de la tarjeta */
-@media (hover: hover) and (min-width: 701px) {
-  .home-block .offer-image img { transition: transform .35s ease; transform: scale(1) translate(0, 0); will-change: transform; }
-  .home-block .offer-card:hover .offer-image img { transform: scale(1.12) translate(var(--mx, 0px), var(--my, 0px)); }
-}
-@media (prefers-reduced-motion: reduce) { .home-block .offer-card:hover .offer-image img { transform: none; } }
+/* Sin efecto de zoom/movimiento en las imágenes de las tarjetas de producto */
 
 /* Móvil: sin carrusel. Cuadrícula compacta de 3 columnas con todos los productos de cada bloque */
 @media (max-width: 700px) {
