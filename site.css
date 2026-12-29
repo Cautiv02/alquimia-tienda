@@ -249,6 +249,7 @@
   }
   /* Sin movimiento: la fila de marcas es fija; se ocultan los logos duplicados del antiguo loop */
   .brands-track img[aria-hidden="true"] { display: none; }
+  @media (max-width: 600px) { .brands-track { gap: 16px 28px; } .brands-track img { height: 22px; } }
   .brands-track img {
     height: 26px;
     width: auto;
@@ -257,7 +258,6 @@
     transition: opacity 0.2s ease, transform 0.15s ease;
   }
   .brands-track img:hover { opacity: 1; transform: scale(1.05); }
-  @media (max-width: 600px) { .brands-track { gap: 16px 28px; } .brands-track img { height: 22px; } }
   @keyframes brands-scroll {
     from { transform: translateX(0); }
     to { transform: translateX(-50%); }
